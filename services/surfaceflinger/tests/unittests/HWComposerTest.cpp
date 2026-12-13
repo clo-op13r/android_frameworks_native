@@ -345,8 +345,33 @@ TEST_F(HWComposerTest, getModesWithDisplayConfigurations) {
 
         setVrrTimeoutHint(false);
         modes = mHwc.getModes(info->id, kMaxFrameIntervalNs);
+        ASSERT_TRUE(modes.front().vrrConfig);
         EXPECT_EQ(modes.front().vrrConfig->notifyExpectedPresentConfig, std::nullopt);
     }
+}
+
+TEST_F(HWComposerTest, getModesWithoutVrrConfigWhenTimeoutHintIsDisabled) {
+    constexpr hal::HWDisplayId kHwcDisplayId = 2;
+    constexpr int32_t kVsyncPeriod = 16666667;
+    constexpr int32_t kMaxFrameIntervalNs = 50000000;
+    expectHotplugConnect(kHwcDisplayId);
+    const auto info = mHwc.onHotplug(kHwcDisplayId, HWComposer::HotplugEvent::Connected);
+    ASSERT_TRUE(info);
+
+    setVrrTimeoutHint(false);
+    EXPECT_CALL(*mHal, isVrrSupported()).WillRepeatedly(Return(true));
+    const hal::DisplayConfiguration config{.configId = 42,
+                                           .width = 480,
+                                           .height = 720,
+                                           .configGroup = 1,
+                                           .vsyncPeriod = kVsyncPeriod};
+    EXPECT_CALL(*mHal, getDisplayConfigurations(kHwcDisplayId, kMaxFrameIntervalNs, _))
+            .WillOnce(DoAll(SetArgPointee<2>(std::vector{config}), Return(HalError::NONE)));
+
+    const auto modes = mHwc.getModes(info->id, kMaxFrameIntervalNs);
+    ASSERT_EQ(modes.size(), 1u);
+    EXPECT_EQ(modes.front().vrrConfig, std::nullopt);
+    EXPECT_EQ(modes.front().vsyncPeriod, kVsyncPeriod);
 }
 
 TEST_F(HWComposerTest, onVsync) {
