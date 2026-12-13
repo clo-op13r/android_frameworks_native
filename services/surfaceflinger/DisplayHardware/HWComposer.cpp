@@ -380,8 +380,8 @@ std::vector<HWComposer::HWCDisplayMode> HWComposer::getModesFromDisplayConfigura
             hwcMode.dpiY = estimatedDPI.y;
         }
 
-        if (!mEnableVrrTimeout) {
-            hwcMode.vrrConfig->notifyExpectedPresentConfig = {};
+        if (!mEnableVrrTimeout && hwcMode.vrrConfig) {
+            hwcMode.vrrConfig->notifyExpectedPresentConfig.reset();
         }
 
         modes.push_back(hwcMode);
