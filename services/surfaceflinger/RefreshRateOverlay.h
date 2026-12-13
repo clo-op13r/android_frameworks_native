@@ -85,7 +85,7 @@ private:
 
     using Buffers = std::vector<sp<GraphicBuffer>>;
 
-    static Buffers draw(int refreshRate, int renderFps, bool idle, SkColor,
+    static Buffers draw(int refreshRate, int renderFps, bool idle, bool showPanelRate, SkColor,
                         ui::Transform::RotationFlags, ftl::Flags<Features>);
     static void drawNumber(int number, int left, SkColor, SkCanvas&);
     static void drawDash(int left, SkCanvas&);
@@ -99,10 +99,11 @@ private:
         int renderFps;
         ui::Transform::RotationFlags flags;
         bool idle;
+        bool panelRate;
 
         bool operator==(Key other) const {
             return refreshRate == other.refreshRate && renderFps == other.renderFps &&
-                    flags == other.flags && idle == other.idle;
+                    flags == other.flags && idle == other.idle && panelRate == other.panelRate;
         }
     };
 

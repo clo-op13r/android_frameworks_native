@@ -29,9 +29,9 @@
 
 namespace android {
 
-auto RefreshRateOverlay::draw(int refreshRate, int renderFps, bool idle, SkColor color,
-                              ui::Transform::RotationFlags rotation, ftl::Flags<Features> features)
-        -> Buffers {
+auto RefreshRateOverlay::draw(int refreshRate, int renderFps, bool idle, bool showPanelRate,
+                              SkColor color, ui::Transform::RotationFlags rotation,
+                              ftl::Flags<Features> features) -> Buffers {
     const size_t loopCount = features.test(Features::Spinner) ? 6 : 1;
     const bool isSetByHwc = features.test(Features::SetByHwc);
 
@@ -73,7 +73,7 @@ auto RefreshRateOverlay::draw(int refreshRate, int renderFps, bool idle, SkColor
         canvas->setMatrix(canvasTransform);
 
         int left = 0;
-        if (idle && !isSetByHwc) {
+        if (idle && !isSetByHwc && !showPanelRate) {
             drawDash(left, *canvas);
         } else {
             drawNumber(refreshRate, left, color, *canvas);
@@ -228,8 +228,10 @@ auto RefreshRateOverlay::getOrCreateBuffers(Fps refreshRate, Fps renderFps, bool
 
     createTransaction().setTransform(mSurfaceControl->get(), transform).apply();
 
+    const bool showPanelRate = mPanelRefreshRate.has_value();
     BufferCache::const_iterator it = mBufferCache.find(
-            {refreshRate.getIntValue(), renderFps.getIntValue(), transformHint, idle});
+            {refreshRate.getIntValue(), renderFps.getIntValue(), transformHint, idle,
+             showPanelRate});
     if (it == mBufferCache.end()) {
         const int maxFps = mFpsRange.max.getIntValue();
 
@@ -253,10 +255,12 @@ auto RefreshRateOverlay::getOrCreateBuffers(Fps refreshRate, Fps renderFps, bool
 
         const SkColor color = colorBase.toSkColor();
 
-        auto buffers = draw(refreshIntFps, renderIntFps, idle, color, transformHint, mFeatures);
+        auto buffers = draw(refreshIntFps, renderIntFps, idle, showPanelRate, color, transformHint,
+                            mFeatures);
         it = mBufferCache
-                     .try_emplace({refreshIntFps, renderIntFps, transformHint, idle},
-                     std::move(buffers)).first;
+                     .try_emplace({refreshIntFps, renderIntFps, transformHint, idle, showPanelRate},
+                                  std::move(buffers))
+                     .first;
     }
 
     return it->second;
@@ -398,6 +402,7 @@ void RefreshRateOverlay::onVrrIdle(bool idle) {
     std::lock_guard lock(mMutex);
     mIsVrrIdle = idle;
     if (!mRefreshRate || !mRenderFps) return;
+    if (mPanelRefreshRate && !mFeatures.test(Features::RenderRate)) return;
 
     const Fps shownRate =
             usesPanelRefreshRate() ? mPanelRefreshRate.value_or(*mRefreshRate) : *mRefreshRate;
