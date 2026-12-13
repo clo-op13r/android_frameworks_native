@@ -335,13 +335,17 @@ void RefreshRateOverlay::armPanelRefreshCounter(bool arm) {
 }
 
 void RefreshRateOverlay::panelRefreshPollLoop(const std::string& nodePath) {
+    constexpr auto kInitialPollDelay = std::chrono::milliseconds(150);
     constexpr auto kPollPeriod = std::chrono::milliseconds(500);
+    bool firstPoll = true;
     int lastShownRate = -1;
 
     while (true) {
+        const auto waitPeriod = firstPoll ? kInitialPollDelay : kPollPeriod;
+        firstPoll = false;
         {
             std::unique_lock lock(mPollMutex);
-            if (mPollCondition.wait_for(lock, kPollPeriod, [this] { return mPollStop; })) {
+            if (mPollCondition.wait_for(lock, waitPeriod, [this] { return mPollStop; })) {
                 return;
             }
         }
@@ -390,6 +394,9 @@ void RefreshRateOverlay::changeRefreshRate(Fps refreshRate, Fps renderFps) {
     std::lock_guard lock(mMutex);
     mRefreshRate = refreshRate;
     mRenderFps = renderFps;
+    if (usesPanelRefreshRate() && mPanelRefreshRate && !mFeatures.test(Features::RenderRate)) {
+        return;
+    }
     // The poller owns the displayed refresh rate when active; keep showing the
     // real panel rate across mode switches instead of flashing the vsync rate.
     const Fps shownRate =
@@ -402,7 +409,7 @@ void RefreshRateOverlay::onVrrIdle(bool idle) {
     std::lock_guard lock(mMutex);
     mIsVrrIdle = idle;
     if (!mRefreshRate || !mRenderFps) return;
-    if (mPanelRefreshRate && !mFeatures.test(Features::RenderRate)) return;
+    if (usesPanelRefreshRate() && !mFeatures.test(Features::RenderRate)) return;
 
     const Fps shownRate =
             usesPanelRefreshRate() ? mPanelRefreshRate.value_or(*mRefreshRate) : *mRefreshRate;
