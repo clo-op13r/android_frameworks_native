@@ -240,6 +240,9 @@ void DisplayDevice::setPowerMode(hal::PowerMode mode) {
     mPowerMode = mode;
 
     getCompositionDisplay()->setCompositionEnabled(isPoweredOn());
+    if (mRefreshRateOverlay && isPrimary()) {
+        mRefreshRateOverlay->setPanelRefreshPolling(mode == hal::PowerMode::ON);
+    }
 }
 
 void DisplayDevice::tracePowerMode() {
@@ -508,6 +511,8 @@ void DisplayDevice::enableRefreshRateOverlay(bool enable, bool setByHwc, Fps ref
     const auto fpsRange = mRefreshRateSelector->getGlobalSupportedRefreshRateRange();
     mRefreshRateOverlay = RefreshRateOverlay::create(fpsRange, features);
     if (mRefreshRateOverlay) {
+        mRefreshRateOverlay->setPanelRefreshPolling(isPrimary() &&
+                                                    mPowerMode == hal::PowerMode::ON);
         mRefreshRateOverlay->setLayerStack(getLayerStack());
         mRefreshRateOverlay->setViewport(getSize());
         updateRefreshRateOverlayRate(refreshRate, renderFps, setByHwc);

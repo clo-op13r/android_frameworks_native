@@ -183,21 +183,10 @@ RefreshRateOverlay::RefreshRateOverlay(ConstructorTag, FpsRange fpsRange,
             .setLayer(mSurfaceControl->get(), INT32_MAX - 2)
             .setTrustedOverlay(mSurfaceControl->get(), true)
             .apply();
-
-    startPanelRefreshPoller();
 }
 
 RefreshRateOverlay::~RefreshRateOverlay() {
-    if (mPanelPollThread.joinable()) {
-        {
-            std::lock_guard lock(mPollMutex);
-            mPollStop = true;
-        }
-        mPollCondition.notify_all();
-        mPanelPollThread.join();
-        armPanelRefreshCounter(false);
-    }
-
+    stopPanelRefreshPoller();
     for (const auto& pair : mBufferCache) {
         for (const sp<GraphicBuffer>& buffer : pair.second) {
             android::removeBufferFromLocalCache(buffer);
@@ -296,13 +285,35 @@ void RefreshRateOverlay::setLayerStack(ui::LayerStack stack) {
     createTransaction().setLayerStack(mSurfaceControl->get(), stack).apply();
 }
 
+void RefreshRateOverlay::setPanelRefreshPolling(bool enabled) {
+    if (enabled && !mPanelPollThread.joinable()) {
+        startPanelRefreshPoller();
+    } else if (!enabled) {
+        stopPanelRefreshPoller();
+    }
+}
+
 void RefreshRateOverlay::startPanelRefreshPoller() {
     const std::string nodePath =
             base::GetProperty("ro.surface_flinger.panel_refresh_rate_node", "");
     if (nodePath.empty()) return;
 
+    mPollStop = false;
     armPanelRefreshCounter(true);
     mPanelPollThread = std::thread([this, nodePath] { panelRefreshPollLoop(nodePath); });
+}
+
+void RefreshRateOverlay::stopPanelRefreshPoller() {
+    if (!mPanelPollThread.joinable()) return;
+    {
+        std::lock_guard lock(mPollMutex);
+        mPollStop = true;
+    }
+    mPollCondition.notify_all();
+    mPanelPollThread.join();
+    armPanelRefreshCounter(false);
+    std::lock_guard lock(mMutex);
+    mPanelRefreshRate.reset();
 }
 
 void RefreshRateOverlay::armPanelRefreshCounter(bool arm) {

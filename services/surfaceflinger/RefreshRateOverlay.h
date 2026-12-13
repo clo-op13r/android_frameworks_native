@@ -64,6 +64,7 @@ public:
     void animate();
     bool isSetByHwc() const { return mFeatures.test(RefreshRateOverlay::Features::SetByHwc); }
     void onVrrIdle(bool idle);
+    void setPanelRefreshPolling(bool enabled);
 
     RefreshRateOverlay(ConstructorTag, FpsRange, ftl::Flags<Features>);
 
@@ -75,6 +76,7 @@ private:
     // counter), a poller thread owns the displayed number instead of the vsync
     // rate reported by mode changes.
     void startPanelRefreshPoller();
+    void stopPanelRefreshPoller();
     void panelRefreshPollLoop(const std::string& nodePath);
     // Counts running pollers across overlays and sets sys.sf.panel_te to 1 on
     // the first start and 0 on the last stop.
